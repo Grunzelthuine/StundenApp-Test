@@ -780,7 +780,7 @@ function readFormAsEntry(preview = false) {
 
 function saveEntry() {
   // v42: offenes Kundenformular zuerst übernehmen; fehlende Pflichtangaben deutlich markieren
-  if (custMode === 'new' || custMode === 'addr') {
+  if (custFormOpen()) {
     if (!applyCustForm()) { flagMissing(['tileCust'], 'Kunde noch nicht vollständig.'); return; }
   } else if (custMode === 'search') {
     const typed = $('f-customer').value.trim();
@@ -2425,7 +2425,7 @@ function customerMatches(q) {
 // (Text) wie bisher – dadurch funktionieren PDF, Aufmaß-App und ältere App-Versionen unverändert.
 // Zusätzlich gespeichert: person { art, nachname, vorname, firma } und adr { strasse, hausnr, plz, ort, tel }.
 
-let custMode = 'search'; // 'search' | 'new' | 'addr' | 'done'
+let custMode = 'search'; // 'search' | 'new' | 'edit' | 'done'  (v42b: 'edit' = Name + Adresse eines vorhandenen Kunden)
 let cfKind = 'privat';
 const CF_FIELDS = { nachname: 'c-nachname', vorname: 'c-vorname', firma: 'c-firma', strasse: 'c-strasse', hausnr: 'c-nr', plz: 'c-plz', ort: 'c-ort', tel: 'c-tel' };
 
@@ -2508,18 +2508,19 @@ function readCustForm() {
   };
 }
 
+function custFormOpen() { return custMode === 'new' || custMode === 'edit'; }
 function setCustMode(mode) {
+  if (mode === 'addr') mode = 'edit';
   custMode = mode;
   const tile = $('tileCust');
   const done = mode === 'done';
-  const form = mode === 'new' || mode === 'addr';
+  const form = custFormOpen();
+  const noAddr = !$('f-customer-address').value.trim();
   $('custSummary').style.display = done ? 'block' : 'none';
-  $('custEditor').style.display = done ? 'none' : 'block';
   $('custForm').style.display = form ? 'block' : 'none';
-  $('cfNameBox').style.display = mode === 'new' ? 'block' : 'none';
-  $('cfAddrTitle').style.display = mode === 'new' ? '' : 'none';
-  $('cfTitle').textContent = mode === 'new' ? 'Neuer Kunde' : `Adresse für „${$('f-customer').value.trim()}“`;
-  $('cfApply').textContent = mode === 'new' ? 'Kunde anlegen' : 'Adresse übernehmen';
+  $('cfAddrTitle').style.display = '';
+  $('cfTitle').textContent = mode === 'new' ? 'Neuer Kunde' : (noAddr ? 'Adresse fehlt noch – bitte ergänzen' : 'Kunde bearbeiten');
+  $('cfApply').textContent = mode === 'new' ? 'Kunde anlegen' : 'Speichern';
   tile.classList.toggle('collapsed', done);
   tile.classList.toggle('done', done);
   const st = $('custState');
@@ -2530,11 +2531,9 @@ function setCustMode(mode) {
   updateSaveCheck();
 }
 function renderCustSummary() {
-  $('csName').textContent = $('f-customer').value.trim();
   const a = $('f-customer-address').value.trim();
-  $('csAddr').textContent = a || 'Keine Adresse hinterlegt';
+  $('csAddr').textContent = a || 'Keine Adresse hinterlegt – antippen zum Ergänzen';
   $('csAddr').classList.toggle('miss', !a);
-  $('custAddrEditBtn').textContent = a ? 'Adresse ändern' : 'Adresse ergänzen';
 }
 
 // Wird u. a. nach jedem Abgleich des Kundenstamms aufgerufen
@@ -2546,11 +2545,17 @@ function updateAddressLabel() {
   renderCustSummary();
 }
 
-function openAddrForm(c, focus) {
-  fillCustForm(c && c.person ? c.person : { art: 'privat' }, custAdr(c));
-  setCustMode('addr');
-  if (focus) setTimeout(() => $('c-strasse').focus(), 50);
+function personFor(c) {
+  if (c && c.person && composeCustName(c.person) === c.name) return c.person;
+  return guessPerson(c ? c.name : '');
 }
+// Vorhandenen Kunden bearbeiten (Name + Adresse); fehlt die Adresse, startet der Cursor dort
+function openEditForm(c, focus) {
+  fillCustForm(personFor(c), custAdr(c));
+  setCustMode('edit');
+  if (focus) setTimeout(() => $(c && c.address ? 'c-nachname' : 'c-strasse').focus(), 50);
+}
+function openAddrForm(c, focus) { openEditForm(c, focus); }
 function openNewForm(text) {
   fillCustForm(guessPerson(text), {});
   $('f-customer-address').value = '';
@@ -2569,6 +2574,9 @@ function applyCustForm() {
   if (custMode === 'new') {
     if (person.art === 'firma') { if (!person.firma) errs.push('c-firma'); }
     else { if (!person.nachname) errs.push('c-nachname'); if (!person.vorname) errs.push('c-vorname'); }
+  } else if (custMode === 'edit') {
+    // Bestandskunden: Vorname optional (ältere Einträge haben oft nur den Nachnamen)
+    if (person.art === 'firma' ? !person.firma : !person.nachname) errs.push(person.art === 'firma' ? 'c-firma' : 'c-nachname');
   }
   if (adr.plz && !/^\d{5}$/.test(adr.plz)) errs.push('c-plz');
   if (errs.length) {
@@ -2592,15 +2600,31 @@ function applyCustForm() {
     selectedSite = null;
     setCustMode('done');
     showToast(exists ? `„${name}“ gab es schon im Kundenstamm – ausgewählt.` : `„${name}“ angelegt${cloud.user && !IS_TEST ? ' – für alle Kollegen sichtbar' : ''}.`);
-  } else if (custMode === 'addr') {
-    const name = $('f-customer').value.trim();
-    const c = state.customers[custKey(name)];
-    if (address && (!c || address !== (c.address || ''))) {
-      upsertCustomer(name, address, { adr });
-      showToast('Adresse im Kundenstamm gespeichert.');
+  } else if (custMode === 'edit') {
+    const oldName = $('f-customer').value.trim();
+    const oldKey = custKey(oldName);
+    const newName = composeCustName(person);
+    const newKey = custKey(newName);
+    if (!state.customers[oldKey]) upsertCustomer(oldName, $('f-customer-address').value);
+    if (newKey !== oldKey && state.customers[newKey] &&
+        !confirm(`„${state.customers[newKey].name}“ gibt es schon im Kundenstamm.\nBeide Kunden zusammenführen?`)) return false;
+    const c0 = state.customers[oldKey];
+    const changedName = newName !== oldName;
+    const changedAddr = !!address && address !== (c0.address || '');
+    if (changedName) renameCustomer(oldKey, newName, address); // passt auch offene Einträge an
+    else if (changedAddr) upsertCustomer(oldName, address, { adr });
+    const c = state.customers[newKey];
+    if (c) {
+      if (composeCustName(person) === c.name) c.person = person;
+      if (address && c.address === address) c.adr = adr;
+      saveState(); cloudPushCustomer(newKey);
     }
-    $('f-customer-address').value = address || (c && c.address) || '';
+    $('f-customer').value = c ? c.name : newName;
+    $('f-customer-address').value = (c && c.address) || address;
+    addrForKey = newKey;
+    if (selectedSite && selectedSite.key !== newKey) selectedSite = null;
     setCustMode('done');
+    if (changedName || changedAddr) showToast('Kunde im Kundenstamm geändert.');
   }
   if (aufmass === 'ja') refreshAufmassPicker('f', $('f-customer').value);
   scheduleDraftSave();
@@ -2641,6 +2665,7 @@ function pickCustomer(c, quiet) {
 }
 
 function onCustomerInput() {
+  nearToken++; clearTimeout(nearHideTimer); // v42b: laufende Standortsuche abbrechen
   const name = $('f-customer').value.trim();
   $('f-customer-address').value = '';
   addrForKey = null;
@@ -2682,21 +2707,14 @@ function initCustomerField() {
   Object.values(CF_FIELDS).forEach(id => $(id).addEventListener('input', () => $(id).classList.remove('field-err')));
   $('cfApply').addEventListener('click', applyCustForm);
   $('cfCancel').addEventListener('click', () => {
-    if (custMode === 'addr') { setCustMode('done'); return; }
+    if (custMode === 'edit') { setCustMode('done'); return; }
     clearCustForm();
     setCustMode('search');
     inp.focus();
   });
-  $('custChangeBtn').addEventListener('click', () => {
-    setCustMode('search');
-    inp.focus();
-    try { inp.select(); } catch (e) { /* ignore */ }
-    renderSuggest();
-  });
-  $('custAddrEditBtn').addEventListener('click', () => {
+  $('custEditBtn').addEventListener('click', () => {
     const name = $('f-customer').value.trim();
-    const c = state.customers[custKey(name)] || { name, address: $('f-customer-address').value };
-    openAddrForm(c, true);
+    openEditForm(state.customers[custKey(name)] || { name, address: $('f-customer-address').value }, true);
   });
 }
 
@@ -3592,14 +3610,25 @@ async function findNearbyCustomers() {
   try {
     const p = await getPosition();
     const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) };
+    // v42b: Sobald im Kundenfeld getippt wird, ist die Standortsuche abgebrochen und überschreibt
+    // die Vorschläge nicht mehr. Ohne Treffer gibt es nur einen kurzen Hinweis statt einer Liste.
+    const token = ++nearToken;
+    const active = () => token === nearToken;
     const todo = uncachedAddresses().length;
-    renderNearbyList(pos, todo ? `Adressen werden abgeglichen … (0/${todo})` : '');
     if (todo) {
-      await fillGeoCache(pos, (i, n) => renderNearbyList(pos, i < n ? `Adressen werden abgeglichen … (${i}/${n})` : ''));
-      renderNearbyList(pos, uncachedAddresses().length ? 'Einige Adressen konnten nicht abgeglichen werden (Internet?).' : '');
+      showToast(`Kundenadressen werden abgeglichen (${todo}) …`, 2500);
+      await fillGeoCache(pos, null);
     }
+    if (!active()) return;
+    const radius = Math.min(1500, Math.max(400, pos.acc * 2));
+    if (!nearbyCustomers(pos.lat, pos.lng, radius).length) {
+      showToast(`Kein Kunde mit Adresse in der Nähe (±${pos.acc} m) – bitte Namen eintippen.`, 3500);
+      return;
+    }
+    if (custMode !== 'search') setCustMode('search');
+    renderNearbyList(pos, uncachedAddresses().length ? 'Einige Adressen konnten nicht abgeglichen werden (Internet?).' : '');
     clearTimeout(nearHideTimer);
-    nearHideTimer = setTimeout(() => { if (document.activeElement !== $('f-customer')) hideSuggest(); }, 20000);
+    nearHideTimer = setTimeout(() => { if (active() && document.activeElement !== $('f-customer')) hideSuggest(); }, 20000);
   } catch (err) {
     const code = err && err.code;
     if (code === 1) showToast('Standort nicht erlaubt. iPhone: Einstellungen → Datenschutz → Ortungsdienste → Safari-Websites → „Beim Verwenden“.', 7000);
@@ -3610,6 +3639,7 @@ async function findNearbyCustomers() {
   }
 }
 let nearHideTimer = null;
+let nearToken = 0; // v42b: laufende Standortsuche (wird durch Tippen ungültig)
 document.addEventListener('click', (ev) => {
   if (ev.target.closest && ev.target.closest('#nearCustBtn')) { ev.preventDefault(); findNearbyCustomers(); return; }
   const box = $('customerSuggest');
@@ -4049,7 +4079,7 @@ function collectDraft() {
     customer: $('f-customer').value, address: $('f-customer-address').value,
     addrForKey: typeof addrForKey !== 'undefined' ? addrForKey : null,
     site: selectedSite, desc: $('f-desc').value,
-    custMode, cf: (custMode === 'new' || custMode === 'addr') ? readCustForm() : null,
+    custMode, cf: custFormOpen() ? readCustForm() : null,
     timeMode, start: getTP($('f-start-label')), end: getTP($('f-end-label')), startPinned, endPinned,
     duration: $('f-duration').value, breakMinutes, breakCustom: $('f-break-custom').value,
     aufmass, aufmassNr: aufmass === 'ja' ? getAufmassNr('f') : ''
@@ -4083,7 +4113,7 @@ function restoreDraft(d) {
     addrForKey = d.addrForKey || (d.customer ? custKey(d.customer) : null);
     if (d.site && d.site.key === custKey(d.customer || '')) selectedSite = d.site;
     const known = (d.customer || '').trim() ? state.customers[custKey(d.customer)] : null;
-    if (d.cf && (d.custMode === 'new' || d.custMode === 'addr')) { fillCustForm(d.cf.person, d.cf.adr); setCustMode(d.custMode); }
+    if (d.cf && ['new', 'edit', 'addr'].includes(d.custMode)) { fillCustForm(d.cf.person, d.cf.adr); setCustMode(d.custMode); }
     else if (d.custMode === 'done' || (known && d.custMode !== 'search')) { if (known && !$('f-customer-address').value) $('f-customer-address').value = known.address || ''; setCustMode('done'); }
     else setCustMode('search');
     renderSiteRow();

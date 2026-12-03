@@ -312,7 +312,6 @@
   @keyframes locpulse{50%{transform:scale(.8);}}
   /* v42: Eingabe in drei Kacheln */
   .test-flag{display:inline-block; margin-top:3px; font-size:10.5px; font-weight:800; letter-spacing:.06em; color:#fff; background:var(--red); border-radius:6px; padding:1px 7px;}
-  .form-head{display:flex; align-items:center; gap:10px; font-size:17px; font-weight:700; margin:2px 2px 12px; letter-spacing:-.01em;}
   #entryForm .draft-banner{margin-bottom:12px;}
   .tile{border:2px solid transparent; transition:border-color .2s, background .2s;}
   .tile-head{display:flex; align-items:center; gap:10px; margin-bottom:12px;}
@@ -325,12 +324,12 @@
   .tile.done .step{background:var(--green);}
   .tile.collapsed .tile-head{margin-bottom:8px;}
   .cust-summary .cs-main{width:100%; display:flex; align-items:center; gap:10px; text-align:left; border:none; background:var(--field); border-radius:12px; padding:12px 14px; cursor:pointer; font-family:inherit; color:var(--text);}
-  .cs-text{flex:1; min-width:0; display:flex; flex-direction:column;}
-  .cs-name{font-size:16px; font-weight:700;}
-  .cs-addr{font-size:13px; color:var(--muted); margin-top:2px;}
+  .cust-summary{margin-top:8px;}
+  .cs-pin{width:17px !important; height:17px !important; color:var(--orange);}
+  .cs-addr{flex:1; min-width:0; font-size:14px; color:var(--text); line-height:1.35;}
   .cs-addr.miss{color:var(--orange-ink); font-weight:600;}
-  .cs-change{font-size:13.5px; font-weight:700; color:var(--orange-ink); white-space:nowrap;}
-  .cs-addr-btn{padding-top:6px;}
+  .cs-change{display:inline-flex; align-items:center; gap:4px; font-size:13.5px; font-weight:700; color:var(--orange-ink); white-space:nowrap;}
+  .cs-change svg.ic{width:15px; height:15px;}
   .cust-form{margin-top:10px; padding:12px 14px 14px; border-radius:14px; background:var(--field);}
   .cust-form input{background-color:#fff;}
   .cust-form .segmented{background:#fff; margin-top:8px;}
@@ -408,9 +407,6 @@
 <main id="mainView">
 
   <section id="entryForm">
-  <div class="form-head">
-    <span class="ht ht-orange"><svg class="ic" aria-hidden="true"><use href="#i-pencil-plus"/></svg></span>Neuer Eintrag
-  </div>
   <div class="draft-banner" id="draftBanner" style="display:none;">
     <svg class="ic" aria-hidden="true"><use href="#i-restore"/></svg>
     <span id="draftBannerText">Angefangener Eintrag wiederhergestellt.</span>
@@ -421,14 +417,6 @@
   <div class="card tile" id="tileCust">
     <div class="tile-head"><span class="step">1</span><span class="tile-title">Kunde</span><span class="tile-state" id="custState"></span></div>
 
-    <div class="cust-summary" id="custSummary" style="display:none;">
-      <button type="button" class="cs-main" id="custChangeBtn">
-        <span class="cs-text"><span class="cs-name" id="csName"></span><span class="cs-addr" id="csAddr"></span></span>
-        <span class="cs-change">Ändern</span>
-      </button>
-      <button type="button" class="link-btn cs-addr-btn" id="custAddrEditBtn">Adresse ändern</button>
-    </div>
-
     <div id="custEditor">
       <div class="cust-wrap">
         <div class="cust-row">
@@ -436,6 +424,13 @@
           <button type="button" class="near-btn" id="nearCustBtn" title="Kunde in der Nähe" aria-label="Kunde in der Nähe suchen"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg></button>
         </div>
         <div class="suggest" id="customerSuggest"></div>
+      </div>
+      <div class="cust-summary" id="custSummary" style="display:none;">
+        <button type="button" class="cs-main" id="custEditBtn">
+          <svg class="ic cs-pin" aria-hidden="true"><use href="#i-pin"/></svg>
+          <span class="cs-addr" id="csAddr"></span>
+          <span class="cs-change"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg>Bearbeiten</span>
+        </button>
       </div>
 
       <div class="cust-form" id="custForm" style="display:none;">
