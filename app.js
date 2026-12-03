@@ -2573,7 +2573,7 @@ function applyCustForm() {
   const errs = [];
   if (custMode === 'new') {
     if (person.art === 'firma') { if (!person.firma) errs.push('c-firma'); }
-    else { if (!person.nachname) errs.push('c-nachname'); if (!person.vorname) errs.push('c-vorname'); }
+    else if (!person.nachname) errs.push('c-nachname'); // v42c: Vorname freiwillig (nicht immer bekannt)
   } else if (custMode === 'edit') {
     // Bestandskunden: Vorname optional (ältere Einträge haben oft nur den Nachnamen)
     if (person.art === 'firma' ? !person.firma : !person.nachname) errs.push(person.art === 'firma' ? 'c-firma' : 'c-nachname');
@@ -2582,7 +2582,7 @@ function applyCustForm() {
   if (errs.length) {
     errs.forEach(id => $(id).classList.add('field-err'));
     showToast(errs.includes('c-plz') && errs.length === 1 ? 'Die PLZ muss 5 Ziffern haben.'
-      : (person.art === 'firma' ? 'Bitte die Firmenbezeichnung eintragen.' : 'Bitte Nachname und Vorname eintragen.'));
+      : (person.art === 'firma' ? 'Bitte die Firmenbezeichnung eintragen.' : 'Bitte den Nachnamen eintragen.'));
     $(errs[0]).focus();
     return false;
   }
