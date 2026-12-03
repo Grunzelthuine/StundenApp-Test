@@ -823,7 +823,9 @@ function saveEntry() {
   showToast('Eintrag gespeichert.');
 
   resetEntryFormFields();
-  window.scrollTo({ top: Math.max(0, $('entryForm').offsetTop - 70), behavior: 'smooth' });
+  // v42d: für den nächsten Eintrag direkt ins Kundenfeld (Kachel 1 oben unter der Kopfzeile)
+  try { $('f-customer').focus({ preventScroll: true }); } catch (e) { $('f-customer').focus(); }
+  $('tileCust').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function resetEntryFormFields() {
