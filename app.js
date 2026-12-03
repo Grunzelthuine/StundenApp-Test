@@ -778,10 +778,10 @@ function readFormAsEntry(preview = false) {
   return entry;
 }
 
-function saveEntry() {
+async function saveEntry() {
   // v42: offenes Kundenformular zuerst übernehmen; fehlende Pflichtangaben deutlich markieren
   if (custFormOpen()) {
-    if (!applyCustForm()) { flagMissing(['tileCust'], 'Kunde noch nicht vollständig.'); return; }
+    if (!(await applyCustForm())) { flagMissing(['tileCust'], 'Kunde noch nicht vollständig.'); return; }
   } else if (custMode === 'search') {
     const typed = $('f-customer').value.trim();
     const known = typed ? state.customers[custKey(typed)] : null;
@@ -2523,6 +2523,7 @@ function setCustMode(mode) {
   $('cfAddrTitle').style.display = '';
   $('cfTitle').textContent = mode === 'new' ? 'Neuer Kunde' : (noAddr ? 'Adresse fehlt noch – bitte ergänzen' : 'Kunde bearbeiten');
   $('cfApply').textContent = mode === 'new' ? 'Kunde anlegen' : 'Speichern';
+  $('cfNameHint').style.display = mode === 'edit' && !isAdmin() ? 'block' : 'none';
   tile.classList.toggle('collapsed', done);
   tile.classList.toggle('done', done);
   const st = $('custState');
@@ -2569,7 +2570,7 @@ function openNewForm(text) {
 }
 
 // Übernimmt das offene Formular (neuer Kunde bzw. Adresse). false = Pflichtangaben fehlen.
-function applyCustForm() {
+async function applyCustForm() {
   Object.values(CF_FIELDS).forEach(id => $(id).classList.remove('field-err'));
   const { person, adr } = readCustForm();
   const errs = [];
@@ -2608,6 +2609,13 @@ function applyCustForm() {
     const newName = composeCustName(person);
     const newKey = custKey(newName);
     if (!state.customers[oldKey]) upsertCustomer(oldName, $('f-customer-address').value);
+    // v42e: Namen ändern / zusammenführen nur als Administrator (wie im Kundenstamm); Adresse dürfen alle
+    if (newName !== oldName && !isAdmin()) {
+      if (!(await requireAdmin())) {
+        showToast('Name nicht geändert – das darf nur der Administrator. Die Adresse kannst du ohne Passwort ändern.', 5000);
+        return false;
+      }
+    }
     if (newKey !== oldKey && state.customers[newKey] &&
         !confirm(`„${state.customers[newKey].name}“ gibt es schon im Kundenstamm.\nBeide Kunden zusammenführen?`)) return false;
     const c0 = state.customers[oldKey];
@@ -3871,6 +3879,7 @@ function askPasswords(title, fields, okLabel) {
 // Öffnet dabei ein eigenes Fenster; der vorherige Dialog wird danach wiederhergestellt.
 async function requireAdmin() {
   if (isAdmin()) return true;
+  const wasOpen = $('editModalBackdrop').classList.contains('show'); // v42e: auch ohne offenes Fenster nutzbar
   const modal = $('editModal');
   const prevHtml = modal.innerHTML;
   const prevNodes = [...modal.childNodes];
@@ -3879,7 +3888,7 @@ async function requireAdmin() {
   modal.innerHTML = '';
   prevNodes.forEach(n => modal.appendChild(n));
   if (!modal.childNodes.length) modal.innerHTML = prevHtml;
-  $('editModalBackdrop').classList.add('show');
+  $('editModalBackdrop').classList.toggle('show', wasOpen);
   return ok;
 }
 
