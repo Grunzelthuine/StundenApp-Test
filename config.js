@@ -75,3 +75,6 @@ const SYNC = {
   customersCollection: 'kundenstamm',                     // gemeinsam für alle Kollegen + Aufmaß-App
   aufmassCollections: ['am2_aufmasse', 'am2_bauaufmasse'] // users/{uid}/… (nur lesen)
 };
+
+// v42: Testversion (Repo StundenApp-Test). In der echten App auf false setzen bzw. weglassen.
+window.APP_ENV = { test: true };
